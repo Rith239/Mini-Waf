@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% set active_page = "dashboard" %}
+{% block title %}Dashboard — MiniWAF{% endblock %}
+{% block page_title %}Overview{% endblock %}
+
+{% block content %}
+
+<!-- Stat cards -->
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-icon stat-icon--total">⬡</div>
+    <div class="stat-info">
+      <div class="stat-value">{{ total_requests }}</div>
+      <div class="stat-label">Total Requests</div>
+    </div>
+  </div>
+  <div class="stat-card stat-card--danger">
+    <div class="stat-icon stat-icon--blocked">🚫</div>
+    <div class="stat-info">
+      <div class="stat-value">{{ total_blocked }}</div>
+      <div class="stat-label">Blocked Attacks</div>
+    </div>
+  </div>
+  <div class="stat-card stat-card--success">
+    <div class="stat-icon stat-icon--allowed">✓</div>
+    <div class="stat-info">
+      <div class="stat-value">{{ total_allowed }}</div>
+      <div class="stat-label">Allowed Requests</div>
+    </div>
+  </div>
+  <div class="stat-card stat-card--warning">
+    <div class="stat-icon stat-icon--threat">⚠</div>
+    <div class="stat-info">
+      <div class="stat-value">{{ top_threat[0] | replace('_', ' ') | title if top_threat else '—' }}</div>
+      <div class="stat-label">Top Threat Type</div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts row -->
+<div class="chart-row">
+  <div class="card chart-card">
+    <div class="card-header">
+      <h3>Requests — Last 7 Days</h3>
+    </div>
+    <div class="card-body">
+      <canvas id="requestsChart" height="120"></canvas>
+    </div>
+  </div>
+  <div class="card chart-card">
+    <div class="card-header">
+      <h3>Threat Breakdown</h3>
+    </div>
+    <div class="card-body">
+      <canvas id="threatChart" height="120"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom row -->
+<div class="bottom-row">
+  <!-- Recent logs -->
+  <div class="card logs-card">
+    <div class="card-header">
+      <h3>Recent Activity</h3>
+      <a href="{{ url_for('dashboard.logs') }}" class="card-link">View all →</a>
+    </div>
+    <div class="card-body p0">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>IP</th>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Threat</th>
+            <th>Status</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in recent_logs %}
+          <tr class="{{ 'row-blocked' if log.blocked else '' }}">
+            <td><code>{{ log.ip_address }}</code></td>
+            <td><span class="method-badge method-{{ log.http_method | lower }}">{{ log.http_method }}</span></td>
+            <td class="path-cell" title="{{ log.url_path }}">{{ log.url_path[:40] }}</td>
+            <td>
+              {% if log.threat_type %}
+                <span class="threat-badge">{{ log.threat_type | replace('_',' ') }}</span>
+              {% else %}—{% endif %}
+            </td>
+            <td>
+              {% if log.blocked %}
+                <span class="status-blocked">BLOCKED</span>
+              {% else %}
+                <span class="status-allowed">ALLOWED</span>
+              {% endif %}
+            </td>
+            <td class="time-cell">{{ log.timestamp.strftime('%H:%M:%S') if log.timestamp else '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="empty-cell">No requests logged yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Top IPs -->
+  <div class="card ips-card">
+    <div class="card-header">
+      <h3>Top IPs</h3>
+    </div>
+    <div class="card-body">
+      {% for ip, cnt in top_ips %}
+      <div class="ip-bar-row">
+        <code class="ip-label">{{ ip }}</code>
+        <div class="ip-bar-track">
+          <div class="ip-bar-fill" style="width: {{ [cnt * 10, 100] | min }}%"></div>
+        </div>
+        <span class="ip-count">{{ cnt }}</span>
+      </div>
+      {% else %}
+      <p class="empty-cell">No data yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const days   = {{ days_data | tojson }};
+const labels = days.map(d => d.label);
+const counts = days.map(d => d.count);
+
+new Chart(document.getElementById('requestsChart'), {
+  type: 'line',
+  data: {
+    labels,
+    datasets: [{
+      label: 'Requests',
+      data: counts,
+      borderColor: '#00e5ff',
+      backgroundColor: 'rgba(0,229,255,0.08)',
+      borderWidth: 2,
+      pointBackgroundColor: '#00e5ff',
+      tension: 0.4,
+      fill: true,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { color: '#8899aa' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+      y: { ticks: { color: '#8899aa' }, grid: { color: 'rgba(255,255,255,0.04)' }, beginAtZero: true },
+    }
+  }
+});
+
+const threats     = {{ threat_data | tojson }};
+const tLabels     = threats.map(t => t[0].replace(/_/g,' '));
+const tCounts     = threats.map(t => t[1]);
+const palette     = ['#ff3d71','#00e5ff','#ffaa00','#7c4dff','#00e676','#ff6d00'];
+
+new Chart(document.getElementById('threatChart'), {
+  type: 'doughnut',
+  data: {
+    labels: tLabels,
+    datasets: [{
+      data: tCounts,
+      backgroundColor: palette,
+      borderColor: '#0d1117',
+      borderWidth: 3,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { position: 'bottom', labels: { color: '#cdd6f4', padding: 12 } }
+    }
+  }
+});
+</script>
+{% endblock %}

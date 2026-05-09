@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% set active_page = "logs" %}
+{% block title %}Threat Logs — MiniWAF{% endblock %}
+{% block page_title %}Threat Logs{% endblock %}
+
+{% block content %}
+
+<!-- Filters -->
+<div class="card filter-card">
+  <form method="GET" action="{{ url_for('dashboard.logs') }}" class="filter-form">
+    <div class="filter-group">
+      <label>Threat Type</label>
+      <select name="threat">
+        <option value="">All</option>
+        {% for t in threat_types %}
+        <option value="{{ t }}" {% if t == current_threat %}selected{% endif %}>
+          {{ t | replace('_', ' ') | title }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>IP Address</label>
+      <input type="text" name="ip" value="{{ current_ip }}" placeholder="e.g. 192.168.1.1" />
+    </div>
+    <div class="filter-group">
+      <label>Status</label>
+      <select name="status">
+        <option value="">All</option>
+        <option value="blocked" {% if current_status == 'blocked' %}selected{% endif %}>Blocked</option>
+        <option value="allowed" {% if current_status == 'allowed' %}selected{% endif %}>Allowed</option>
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Filter</button>
+      <a href="{{ url_for('dashboard.logs') }}" class="btn btn-secondary">Reset</a>
+      <a href="{{ url_for('dashboard.export_csv') }}" class="btn btn-outline">⬇ Export CSV</a>
+    </div>
+  </form>
+</div>
+
+<!-- Logs table -->
+<div class="card">
+  <div class="card-body p0">
+    <table class="table table-logs">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>IP</th>
+          <th>Method</th>
+          <th>Path</th>
+          <th>Threat Type</th>
+          <th>Payload</th>
+          <th>Status</th>
+          <th>User Agent</th>
+          <th>Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr class="{{ 'row-blocked' if log.blocked else '' }}">
+          <td class="id-cell">{{ log.id }}</td>
+          <td><code>{{ log.ip_address }}</code></td>
+          <td><span class="method-badge method-{{ log.http_method | lower }}">{{ log.http_method }}</span></td>
+          <td class="path-cell" title="{{ log.url_path }}">{{ log.url_path[:50] }}</td>
+          <td>
+            {% if log.threat_type %}
+              <span class="threat-badge">{{ log.threat_type | replace('_', ' ') }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td class="payload-cell" title="{{ log.payload or '' }}">
+            {{ log.payload[:60] ~ '…' if log.payload and log.payload|length > 60 else (log.payload or '—') }}
+          </td>
+          <td>
+            {% if log.blocked %}
+              <span class="status-blocked">BLOCKED</span>
+            {% else %}
+              <span class="status-allowed">ALLOWED</span>
+            {% endif %}
+          </td>
+          <td class="ua-cell" title="{{ log.user_agent or '' }}">
+            {{ log.user_agent[:40] ~ '…' if log.user_agent and log.user_agent|length > 40 else (log.user_agent or '—') }}
+          </td>
+          <td class="time-cell">{{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') if log.timestamp else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="empty-cell">No logs match your filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  {% if pagination.pages > 1 %}
+  <div class="pagination">
+    {% if pagination.has_prev %}
+      <a href="{{ url_for('dashboard.logs', page=pagination.prev_num, threat=current_threat, ip=current_ip, status=current_status) }}" class="page-btn">← Prev</a>
+    {% endif %}
+    <span class="page-info">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+    {% if pagination.has_next %}
+      <a href="{{ url_for('dashboard.logs', page=pagination.next_num, threat=current_threat, ip=current_ip, status=current_status) }}" class="page-btn">Next →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

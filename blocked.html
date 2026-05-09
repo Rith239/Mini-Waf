@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% set active_page = "blocked" %}
+{% block title %}Blocked Requests — MiniWAF{% endblock %}
+{% block page_title %}Blocked Requests{% endblock %}
+
+{% block content %}
+
+<!-- Temporarily blocked IPs -->
+<div class="card">
+  <div class="card-header">
+    <h3>Rate-Limited IPs</h3>
+    <span class="badge-count">{{ temp_blocked | length }}</span>
+  </div>
+  <div class="card-body">
+    {% if temp_blocked %}
+    <table class="table">
+      <thead><tr><th>IP Address</th><th>Remaining Block (s)</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for entry in temp_blocked %}
+        <tr>
+          <td><code>{{ entry.ip }}</code></td>
+          <td>{{ entry.remaining_seconds }}s</td>
+          <td>
+            <form method="POST" action="{{ url_for('dashboard.settings') }}" style="display:inline">
+              <input type="hidden" name="action" value="unblock_ip" />
+              <input type="hidden" name="ip" value="{{ entry.ip }}" />
+              <button type="submit" class="btn btn-sm btn-outline">Unblock</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-cell">No IPs are currently rate-limited.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Permanent blacklist -->
+<div class="card">
+  <div class="card-header">
+    <h3>Permanent Blacklist</h3>
+    <span class="badge-count">{{ blacklist | length }}</span>
+  </div>
+  <div class="card-body">
+    {% if blacklist %}
+    <table class="table">
+      <thead><tr><th>IP Address</th><th>Reason</th><th>Added</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for entry in blacklist %}
+        <tr>
+          <td><code>{{ entry.ip_address }}</code></td>
+          <td>{{ entry.reason or '—' }}</td>
+          <td class="time-cell">{{ entry.added_at.strftime('%Y-%m-%d') if entry.added_at else '—' }}</td>
+          <td>
+            <form method="POST" action="{{ url_for('dashboard.settings') }}" style="display:inline">
+              <input type="hidden" name="action" value="remove_blacklist" />
+              <input type="hidden" name="ip" value="{{ entry.ip_address }}" />
+              <button type="submit" class="btn btn-sm btn-danger">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-cell">No IPs in the permanent blacklist.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Recent blocked logs -->
+<div class="card">
+  <div class="card-header">
+    <h3>Recent Blocked Requests</h3>
+    <a href="{{ url_for('dashboard.export_csv') }}" class="card-link">⬇ Export CSV</a>
+  </div>
+  <div class="card-body p0">
+    <table class="table">
+      <thead>
+        <tr><th>IP</th><th>Method</th><th>Path</th><th>Threat</th><th>Payload</th><th>Time</th></tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr class="row-blocked">
+          <td><code>{{ log.ip_address }}</code></td>
+          <td><span class="method-badge method-{{ log.http_method | lower }}">{{ log.http_method }}</span></td>
+          <td class="path-cell" title="{{ log.url_path }}">{{ log.url_path[:50] }}</td>
+          <td><span class="threat-badge">{{ log.threat_type | replace('_', ' ') if log.threat_type else '—' }}</span></td>
+          <td class="payload-cell" title="{{ log.payload or '' }}">{{ log.payload[:60] ~ '…' if log.payload and log.payload|length > 60 else (log.payload or '—') }}</td>
+          <td class="time-cell">{{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') if log.timestamp else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty-cell">No blocked requests recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if pagination.pages > 1 %}
+    <div class="pagination">
+      {% if pagination.has_prev %}
+        <a href="{{ url_for('dashboard.blocked', page=pagination.prev_num) }}" class="page-btn">← Prev</a>
+      {% endif %}
+      <span class="page-info">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+      {% if pagination.has_next %}
+        <a href="{{ url_for('dashboard.blocked', page=pagination.next_num) }}" class="page-btn">Next →</a>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% set active_page = "settings" %}
+{% block title %}Settings — MiniWAF{% endblock %}
+{% block page_title %}Settings{% endblock %}
+
+{% block content %}
+
+{% if message %}
+<div class="alert alert-success">{{ message }}</div>
+{% endif %}
+
+<!-- Add IP to blacklist -->
+<div class="card">
+  <div class="card-header"><h3>Add IP to Blacklist</h3></div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('dashboard.settings') }}" class="inline-form">
+      <input type="hidden" name="action" value="add_blacklist" />
+      <div class="form-row">
+        <div class="form-group">
+          <label>IP Address</label>
+          <input type="text" name="ip" placeholder="e.g. 192.168.1.100" required />
+        </div>
+        <div class="form-group">
+          <label>Reason (optional)</label>
+          <input type="text" name="reason" placeholder="e.g. Known scanner" />
+        </div>
+        <div class="form-group form-group--action">
+          <label>&nbsp;</label>
+          <button type="submit" class="btn btn-danger">Blacklist IP</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Current blacklist -->
+<div class="card">
+  <div class="card-header">
+    <h3>Permanent Blacklist</h3>
+    <span class="badge-count">{{ blacklist | length }}</span>
+  </div>
+  <div class="card-body">
+    {% if blacklist %}
+    <table class="table">
+      <thead><tr><th>IP Address</th><th>Reason</th><th>Added</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for entry in blacklist %}
+        <tr>
+          <td><code>{{ entry.ip_address }}</code></td>
+          <td>{{ entry.reason or '—' }}</td>
+          <td class="time-cell">{{ entry.added_at.strftime('%Y-%m-%d %H:%M') if entry.added_at else '—' }}</td>
+          <td>
+            <form method="POST" action="{{ url_for('dashboard.settings') }}" style="display:inline">
+              <input type="hidden" name="action" value="remove_blacklist" />
+              <input type="hidden" name="ip" value="{{ entry.ip_address }}" />
+              <button type="submit" class="btn btn-sm btn-outline">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-cell">No IPs blacklisted.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Environment info -->
+<div class="card">
+  <div class="card-header"><h3>Configuration</h3></div>
+  <div class="card-body">
+    <table class="table">
+      <tbody>
+        <tr><td>Rate Limit Threshold</td><td><code>{{ config.RATE_LIMIT_THRESHOLD }} req/min</code></td></tr>
+        <tr><td>Block Duration</td><td><code>{{ config.RATE_LIMIT_BLOCK_DURATION }}s</code></td></tr>
+        <tr><td>Database</td><td><code>{{ 'PostgreSQL' if 'postgresql' in config.SQLALCHEMY_DATABASE_URI else 'SQLite (local)' }}</code></td></tr>
+        <tr><td>Debug Mode</td><td><code>{{ 'On' if config.DEBUG else 'Off' }}</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Test endpoints -->
+<div class="card">
+  <div class="card-header"><h3>Test Endpoints</h3></div>
+  <div class="card-body">
+    <p style="color:#8899aa;margin-bottom:1rem">Use these routes to verify WAF detection is working.</p>
+    <table class="table">
+      <thead><tr><th>URL</th><th>What to test</th></tr></thead>
+      <tbody>
+        <tr><td><a href="/test/safe" target="_blank" class="link-cyan">/test/safe</a></td><td>Safe request — should be allowed</td></tr>
+        <tr><td><a href="/test/sqli?id=1' OR 1=1--" target="_blank" class="link-cyan">/test/sqli?id=1' OR 1=1--</a></td><td>SQL injection payload</td></tr>
+        <tr><td><a href="/test/xss?q=&lt;script&gt;alert(1)&lt;/script&gt;" target="_blank" class="link-cyan">/test/xss?q=&lt;script&gt;alert(1)&lt;/script&gt;</a></td><td>XSS payload</td></tr>
+        <tr><td><a href="/test/cmd?cmd=;ls+-la" target="_blank" class="link-cyan">/test/cmd?cmd=;ls -la</a></td><td>Command injection</td></tr>
+        <tr><td><a href="/test/cmd?path=../../etc/passwd" target="_blank" class="link-cyan">/test/cmd?path=../../etc/passwd</a></td><td>Path traversal</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

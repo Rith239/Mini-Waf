@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% set active_page = "analytics" %}
+{% block title %}Analytics — MiniWAF{% endblock %}
+{% block page_title %}Analytics{% endblock %}
+
+{% block content %}
+
+<div class="chart-row">
+  <div class="card chart-card">
+    <div class="card-header"><h3>Hourly Traffic — Last 24h</h3></div>
+    <div class="card-body">
+      <canvas id="hourlyChart" height="120"></canvas>
+    </div>
+  </div>
+  <div class="card chart-card">
+    <div class="card-header"><h3>HTTP Methods</h3></div>
+    <div class="card-body">
+      <canvas id="methodChart" height="120"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="chart-row">
+  <div class="card chart-card">
+    <div class="card-header"><h3>Attack Types</h3></div>
+    <div class="card-body">
+      <canvas id="attackChart" height="120"></canvas>
+    </div>
+  </div>
+  <div class="card chart-card">
+    <div class="card-header"><h3>Top Attacking IPs</h3></div>
+    <div class="card-body">
+      {% for ip, cnt in top_ips %}
+      <div class="ip-bar-row">
+        <code class="ip-label">{{ ip }}</code>
+        <div class="ip-bar-track">
+          <div class="ip-bar-fill" style="width: {{ [cnt * 5, 100] | min }}%"></div>
+        </div>
+        <span class="ip-count">{{ cnt }}</span>
+      </div>
+      {% else %}
+      <p class="empty-cell">No blocked requests yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const hourly  = {{ hourly_data | tojson }};
+const palette = ['#00e5ff','#ff3d71','#ffaa00','#7c4dff','#00e676','#ff6d00'];
+
+new Chart(document.getElementById('hourlyChart'), {
+  type: 'bar',
+  data: {
+    labels: hourly.map(h => h.label),
+    datasets: [
+      { label: 'Allowed', data: hourly.map(h => h.total - h.blocked), backgroundColor: 'rgba(0,230,118,0.7)', stack: 's' },
+      { label: 'Blocked', data: hourly.map(h => h.blocked),           backgroundColor: 'rgba(255,61,113,0.7)', stack: 's' },
+    ]
+  },
+  options: {
+    responsive: true,
+    scales: {
+      x: { stacked: true, ticks: { color: '#8899aa', maxTicksLimit: 12 }, grid: { color: 'rgba(255,255,255,0.04)' } },
+      y: { stacked: true, ticks: { color: '#8899aa' }, grid: { color: 'rgba(255,255,255,0.04)' }, beginAtZero: true },
+    },
+    plugins: { legend: { labels: { color: '#cdd6f4' } } }
+  }
+});
+
+const methods = {{ method_data | tojson }};
+new Chart(document.getElementById('methodChart'), {
+  type: 'pie',
+  data: {
+    labels: methods.map(m => m[0]),
+    datasets: [{ data: methods.map(m => m[1]), backgroundColor: palette, borderColor: '#0d1117', borderWidth: 3 }]
+  },
+  options: {
+    plugins: { legend: { position: 'bottom', labels: { color: '#cdd6f4' } } }
+  }
+});
+
+const attacks = {{ threat_data | tojson }};
+new Chart(document.getElementById('attackChart'), {
+  type: 'bar',
+  data: {
+    labels: attacks.map(a => a[0].replace(/_/g,' ')),
+    datasets: [{
+      label: 'Count',
+      data: attacks.map(a => a[1]),
+      backgroundColor: palette,
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { color: '#8899aa' }, grid: { color: 'rgba(255,255,255,0.04)' }, beginAtZero: true },
+      y: { ticks: { color: '#cdd6f4' }, grid: { display: false } },
+    }
+  }
+});
+</script>
+{% endblock %}
